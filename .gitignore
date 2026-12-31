@@ -9,3 +9,6 @@ dist/
 # desktop test artefacts
 test/harness
 test/out/
+mpc-sample/*/build/
+mpc-sample/test/mpc_test
+mpc-sample/test/out/

@@ -1,0 +1,26 @@
+{
+  "name": "Horizon",
+  "manufacturer": "Twisted Genetics",
+  "version": "0.1.0",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "TGhz",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "category": "Effect",
+  "shortName": "Horizon",
+  "knobs": [
+    { "parameter": 0, "label": "Mix" },
+    { "parameter": 1, "label": "Decay" },
+    { "parameter": 2, "label": "Time" }
+  ],
+  "shiftKnobs": [
+    { "parameter": 3, "label": "Mode" },
+    { "parameter": 4, "label": "Tone" },
+    { "parameter": 5, "label": "Mod" }
+  ],
+  "file32": "VST/horizon-arm32.so",
+  "file64": "VST/horizon-arm64.so",
+  "description": "Massive reverbs and otherworldly echoes: ten modes, tempo sync, near-endless tails.",
+  "license": "BSD-3-Clause"
+}

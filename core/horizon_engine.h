@@ -39,7 +39,11 @@ static constexpr int kDiffMask = kDiffLen - 1;
 static constexpr size_t kMemSamples = (size_t)kLines * kLineLen + (size_t)kNumDiff * kDiffLen;
 static constexpr size_t kMemBytes = kMemSamples * sizeof(int16_t);  // exactly 1 MB
 
-static constexpr float kSampleRate = 48000.f;
+// The microKORG 2 runs at 48 kHz (default). The MPC Sample build defines 44100.
+#ifndef HORIZON_SAMPLE_RATE
+#define HORIZON_SAMPLE_RATE 48000.f
+#endif
+static constexpr float kSampleRate = HORIZON_SAMPLE_RATE;
 static constexpr float kMaxTimeMs = 1250.f;
 static constexpr float kMinTimeMs = 10.f;
 static constexpr float kQ = 16384.f;      // int16 storage scale -> +/-2.0 range
@@ -136,6 +140,27 @@ class Engine {
     fadeTarget_ = 1.f;
   }
 
+  // Jump to the current targets without gliding. Only call it while the wet
+  // signal is faded out (right after mode() changes).
+  void settle() {
+    updateTargets();
+    const float mix = mix_;
+    snapSmoothers();
+    for (int k = 0; k < kNumDiff; ++k)
+      for (int i = 0; i < kDiffLen; ++i) diff_[k][i] = 0;
+    mix_ = mix;
+  }
+
+  // Jump straight to the current parameter values and mode (no fade, no glide).
+  // For hosts that restore a whole setup before audio starts.
+  void prime() {
+    mode_ = pendingMode_;
+    applyMode();
+    updateTargets();
+    snapSmoothers();
+    fade_ = fadeTarget_ = 1.f;
+  }
+
   void clearMemory() {
     if (!mem_) return;
     for (size_t i = 0; i < kMemSamples; ++i) mem_[i] = 0;
@@ -199,7 +224,15 @@ class Engine {
     const hf4 glide = v4::splat(glideCoef_);
     const hf4 hpA = v4::splat(loopHpA_), lpA = v4::splat(loopLpA_);
     const hf4 lenT0 = lenT_[0], lenT1 = lenT_[1];
+#ifdef HORIZON_SMOOTH
+    // Ramp the modulation depth: a step would make the read taps jump (a click).
+    const float modSm = 1.f - expf(-(float)frames / (0.08f * kSampleRate));
+    hf4 md0 = modNow_[0], md1 = modNow_[1];
+    const hf4 mdS0 = (modDepth_[0] - md0) * (modSm * invFrames);
+    const hf4 mdS1 = (modDepth_[1] - md1) * (modSm * invFrames);
+#else
     const hf4 md0 = modDepth_[0], md1 = modDepth_[1];
+#endif
     const hf4 g0 = gain_[0], g1 = gain_[1];
     const hf4 iL0 = injL_[0], iL1 = injL_[1], iR0 = injR_[0], iR1 = injR_[1];
     const hf4 oL0 = outL_[0], oL1 = outL_[1], oR0 = outR_[0], oR1 = outR_[1];
@@ -220,7 +253,11 @@ class Engine {
       // ---- Input diffusion (4 allpasses per side, L and R side by side) ----
       // The chain also delays the input (~30 ms x mode scale). Echo modes blend
       // the undiffused input back in (dmix < 1) so echoes land on the beat.
+#ifdef HORIZON_SMOOTH
+      const hf2 inLR = (hf2){dryL, dryR} * (inGain * fade);
+#else
       const hf2 inLR = (hf2){dryL, dryR} * inGain;
+#endif
       hf2 dLR = allpass2(0, inLR, g);
       dLR = allpass2(1, dLR, g);
       dLR = allpass2(2, dLR, g);
@@ -240,6 +277,10 @@ class Engine {
       len1 += (lenT1 - len1) * glide;
       const hf4 rd0 = readLines(len0 + m0 * md0, 0);
       const hf4 rd1 = readLines(len1 - m0 * md1, 4);
+#ifdef HORIZON_SMOOTH
+      md0 += mdS0;
+      md1 += mdS1;
+#endif
 
       // ---- Output taps ----
       float wetL = v4::hsum(oL0 * rd0 + oL1 * rd1);
@@ -263,8 +304,15 @@ class Engine {
       f1 += iL1 * dL + iR1 * dR;
       f0 = v4::softclip(f0 * satIn) * satOut;  // |f| <= kSatLevel, fits int16 unclamped
       f1 = v4::softclip(f1 * satIn) * satOut;
+#ifdef HORIZON_SMOOTH
+      // Dip the loop with the mode-change fade too, so the switch (new lengths,
+      // routing and diffusers) can't leave a click or chirp going round in it.
+      writeLines(f0 * (kQ * fade), 0);
+      writeLines(f1 * (kQ * fade), 4);
+#else
       writeLines(f0 * kQ, 0);
       writeLines(f1 * kQ, 4);
+#endif
       if (++wLine_ >= kLineLen) wLine_ = 0;
 
       // ---- Output tone ----
@@ -288,6 +336,9 @@ class Engine {
 
     // ---- Store state ----
     len_[0] = len0; len_[1] = len1;
+#ifdef HORIZON_SMOOTH
+    modNow_[0] = md0; modNow_[1] = md1;
+#endif
     hpZ_[0] = flushDenormals(hp0); hpZ_[1] = flushDenormals(hp1);
     lpZ_[0] = flushDenormals(lp0); lpZ_[1] = flushDenormals(lp1);
     for (int o = 0; o < 2; ++o) {
@@ -546,6 +597,9 @@ class Engine {
     for (int h = 0; h < 2; ++h) {
       len_[h] = lenT_[h];
       gain_[h] = gainT_[h];
+#ifdef HORIZON_SMOOTH
+      modNow_[h] = modDepth_[h];
+#endif
     }
     blend_ = blendT_;
     diffG_ = diffGT_;
@@ -583,6 +637,9 @@ class Engine {
   hf4 lenT_[2] = {}, len_[2] = {};
   hf4 gainT_[2] = {}, gain_[2] = {};
   hf4 modDepth_[2] = {};
+#ifdef HORIZON_SMOOTH
+  hf4 modNow_[2] = {};
+#endif
   float blendT_ = 0.f, blend_ = 0.f, diffGT_ = 0.f, diffG_ = 0.f, mix_ = 0.f;
   float diffMixT_ = 1.f, diffMix_ = 1.f;  // share of diffused input (echo modes: Density)
   float glideCoef_ = 0.f, fadeOutStep_ = 0.f, fadeInStep_ = 0.f;
