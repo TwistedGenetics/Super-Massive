@@ -12,4 +12,6 @@ TASK: Port Super-Massive to my Akai MPC Sample as a Knob FX plugin.
 - Test in the SDK's host simulator and run its validator.
 - Build on GitHub-hosted runners. I don't install compilers on my MacBook.
 
-Show me a short plan and the final six controls first, and wait for my approval. Then build it and give me a test release with microSD install steps and a short test checklist. Don't claim it works on hardware until I've tested it.
+UPDATE 2026-12-31 (Jamie): work through without waiting for approval of the plan and controls; he'll tweak afterwards.
+
+Build it and give me a test release with microSD install steps and a short test checklist. Don't claim it works on hardware until I've tested it.

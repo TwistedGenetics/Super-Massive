@@ -4,6 +4,8 @@ Massive reverbs and otherworldly echoes for the **Korg microKORG 2**, built with
 
 Horizon is one 8-line feedback delay network that can be a tight room, a cathedral, a pad that swells in after you let go of the keys, a dub echo that self-oscillates, a looper, or a ping-pong delay. Ten **modes** set the network's shape; **Warp** and **Density** morph each one from clean rhythmic echoes to a smooth wash. It's inspired by the *idea* of huge FDN reverb/delays (the Supermassive school), with its own algorithm and modes, tuned for jungle and drum & bass: big pad tails, dub echoes on breaks and stabs, risers, and Reese tails that don't turn to mud.
 
+**Also for the Akai MPC Sample** (test version, Knob FX): see [mpc-sample/Horizon](mpc-sample/Horizon/README.md).
+
 ## Download & install
 
 Go to [**Releases**](https://github.com/TwistedGenetics/Super-Massive/releases/latest) and download `Horizon.mk2unit`.

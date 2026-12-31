@@ -1,0 +1,84 @@
+name: Build Horizon for MPC Sample
+
+# Builds the Knob FX plugin with Akai's SDK, validates and tests it. When the
+# version in mpc-sample/Horizon/plugin.json has no Release yet, publishes a
+# pre-release tagged mpc-v<version> (never "latest": that stays the synth unit).
+on:
+  push:
+    branches: [main, mpc-sample]
+    paths: ['mpc-sample/**', 'core/**', '.github/workflows/mpc-sample.yml']
+  pull_request:
+    paths: ['mpc-sample/**', 'core/**', '.github/workflows/mpc-sample.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SDK_COMMIT: 0e1866d2bb7d7527b4a1bde532aa754516bd0544  # release 1.2
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm  # 64-bit ARM like the MPC Sample: tests run the shipped file
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: inmusic-software/mpc-plugin-builder-sdk
+          ref: ${{ env.SDK_COMMIT }}
+          path: .deps/mpc-sdk
+
+      - name: Build and validate (Akai's SDK)
+        run: |
+          set -o pipefail
+          python3 .deps/mpc-sdk/tools/build.py mpc-sample/Horizon 2>&1 | tee build.log
+          grep -q '^0 errors, 0 warnings' build.log
+
+      - name: Akai's host simulator
+        run: |
+          so="mpc-sample/Horizon/build/Twisted Genetics - VST - Horizon/VST/horizon-arm64.so"
+          for b in 32 128 512; do .deps/mpc-sdk/.sdk-tools/host_sim "$so" test --seconds 8 --block $b --playing; done
+
+      - name: Our tests (tails, stability, clicks, levels)
+        run: |
+          g++ -std=c++17 -O2 -I.deps/mpc-sdk/framework mpc-sample/test/mpc_test.cpp -o mpc-sample/test/mpc_test -ldl
+          mkdir -p mpc-sample/test/out
+          mpc-sample/test/mpc_test "mpc-sample/Horizon/build/Twisted Genetics - VST - Horizon/VST/horizon-arm64.so" mpc-sample/test/out
+
+      - name: Package
+        id: pkg
+        run: |
+          v=$(python3 -c "import json;print(json.load(open('mpc-sample/Horizon/plugin.json'))['version'])")
+          zip="$PWD/Horizon-MPC-Sample-v$v.zip"
+          cp LICENSE "mpc-sample/Horizon/build/Twisted Genetics - VST - Horizon/"
+          (cd mpc-sample && zip -q "$zip" INSTALL.txt && cd Horizon/build && zip -qr "$zip" "Twisted Genetics - VST - Horizon")
+          unzip -l "$zip"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "zip=$zip" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Horizon-MPC-Sample
+          path: |
+            Horizon-MPC-Sample-*.zip
+            mpc-sample/test/out/*.wav
+
+      - name: Publish test release (new versions only)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: mpc-v${{ steps.pkg.outputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG already released"; exit 0; fi
+          {
+            echo "**Test release. Not yet confirmed on a real MPC Sample.** Save your project before trying it."
+            echo
+            echo "Download \`Horizon-MPC-Sample-v${{ steps.pkg.outputs.version }}.zip\`. Needs firmware 1.4.0 or later."
+            echo
+            echo '```'
+            sed -n '/^INSTALL/,/^SAVE/p' mpc-sample/INSTALL.txt
+            echo '```'
+            sed -n '/^## Test checklist/,/^## CPU/p' mpc-sample/Horizon/README.md | sed '$d'
+          } > notes.md
+          gh release create "$TAG" "${{ steps.pkg.outputs.zip }}" --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Horizon for MPC Sample v${{ steps.pkg.outputs.version }} (test)" --notes-file notes.md
