@@ -77,7 +77,7 @@ class Horizon : public mpc::Plugin {
     i.name = "Horizon";
     i.vendor = "Twisted Genetics";
     i.uniqueId = MPC_FOURCC('T', 'G', 'h', 'z');  // == "uid" in plugin.json
-    i.version = 100;                              // 0.1.0
+    i.version = 110;                              // 0.1.1
     i.isInstrument = false;
     i.numInputs = 2;
     i.numOutputs = 2;
@@ -87,16 +87,17 @@ class Horizon : public mpc::Plugin {
 
   Horizon() : mpc::Plugin(makeInfo()), mem_(new int16_t[horizon::kMemSamples]()) {
     using namespace mpc;
+    // Units are part of the value text (formatValue), so the unit label stays empty.
     // The host nudges parameter 0 on every load. Mix is only read inside
     // process(), so the nudge is silent.
-    addParam(floatParam("mix", "Mix", 0.f, 100.f, 35.f, "%", 0));
-    addParam(floatParam("decay", "Decay", 0.f, 100.f, 70.f, "%", 0));
+    addParam(floatParam("mix", "Mix", 0.f, 100.f, 35.f, "", 0));
+    addParam(floatParam("decay", "Decay", 0.f, 100.f, 70.f, "", 0));
     addParam(floatParam("time", "Time", 0.f, 1.f, kTimeDefault, "", 4));
     std::vector<std::string> modes;
     for (const horizon::ModeDef &m : horizon::kModes) modes.push_back(m.name);
     addParam(choiceParam("mode", "Mode", modes, horizon::kModeHall));
     addParam(floatParam("tone", "Tone", -100.f, 100.f, 0.f, "", 0));
-    addParam(floatParam("mod", "Mod", 0.f, 100.f, 30.f, "%", 0));
+    addParam(floatParam("mod", "Mod", 0.f, 100.f, 30.f, "", 0));
     if (numParams() != kNumParams) mpc::log("Horizon: parameter count mismatch");
     engine_.init(mem_.get());
   }
